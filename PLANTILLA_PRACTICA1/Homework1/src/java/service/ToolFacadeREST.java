@@ -233,6 +233,7 @@ public class ToolFacadeREST extends AbstractFacade<Tool> {
         }
 
         super.create(tool);
+        em.flush();
 
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("id", tool.getId());

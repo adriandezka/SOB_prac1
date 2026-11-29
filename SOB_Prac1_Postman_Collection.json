@@ -8,7 +8,7 @@
 	"variable": [
 		{
 			"key": "base_url",
-			"value": "http://localhost:8080/Homework1/rest/api/v1",
+			"value": "http://localhost:8080/projecte/rest/api/v1",
 			"type": "string"
 		}
 	],

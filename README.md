@@ -21,7 +21,7 @@ L'API Web està versionada sota el context `/rest/api/v1` i gestiona tres recurs
 
 * **Runtime:** Java JDK 17.
 * **Servidor d'Aplicacions:** Eclipse GlassFish 6.2.1 (Jakarta EE 9.1 / Web Profile).
-* **Persistència (JPA):** EclipseLink connectat a Apache Derby / Java DB (`localhost:1527/homework1`).
+* **Persistència (JPA):** EclipseLink connectat a Apache Derby / Java DB (`localhost:1527/sob_grup_06`).
 * **Serveis Web:** Jakarta RESTful Web Services (JAX-RS).
 * **Serialització JSON:** Jakarta JSON Binding (JSON-B) amb formatat amb sagnat automàtic (`JsonbContextResolver`).
 * **Seguretat:** Autenticació HTTP Basic Authentication mitjançant l'anotació `@Secured` i el filtre `RESTRequestFilter`.
@@ -70,14 +70,14 @@ Per executar i provar el projecte a NetBeans:
 2. **Iniciar GlassFish Server:**
    * Pestanya **Services** -> **Servers** -> Clic dret a **GlassFish Server** -> **Start** (esperar uns segons fins a veure la fletxa verda).
 3. **Desplegar el Projecte:**
-   * Pestanya **Projects** -> Clic dret a **Homework1** -> **Deploy** (o prémer **Run** / F6).
+   * Pestanya **Projects** -> Clic dret a **projecte** -> **Deploy** (o prémer **Run** / F6).
 4. **Poblar les Dades de Prova Inicials:**
    * Obrir al navegador:  
-     `http://localhost:8080/Homework1/install.jsp`  
+     `http://localhost:8080/projecte/install.jsp`  
      *(Això carregarà els usuaris `sob:sob`, `lucas`, `adrian`, i les eines/prompts de prova).*
 5. **Comprovar l'estat de les taules (Diagnòstic):**
    * Obrir al navegador:  
-     `http://localhost:8080/Homework1/test_db.jsp`
+     `http://localhost:8080/projecte/test_db.jsp`
 
 ---
 

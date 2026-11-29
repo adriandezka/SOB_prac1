@@ -250,6 +250,7 @@ public class PromptFacadeREST extends AbstractFacade<Prompt> {
         }
 
         super.create(prompt);
+        em.flush();
 
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("id", prompt.getId());
