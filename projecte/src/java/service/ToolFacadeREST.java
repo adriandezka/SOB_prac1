@@ -1,19 +1,15 @@
 package service;
 
+import authn.AuthUtil;
 import authn.Secured;
-import com.sun.xml.messaging.saaj.util.Base64;
-import java.io.IOException;
 import java.net.URI;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.StringTokenizer;
 import jakarta.ejb.Stateless;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.NoResultException;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.TypedQuery;
 import jakarta.ws.rs.Consumes;
@@ -29,18 +25,20 @@ import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import model.dto.ToolDTO;
 import model.entities.Customer;
+import model.entities.Prompt;
 import model.entities.Tool;
 
 /**
  * REST Service for Tool resource.
  * Endpoints:
- * - GET /rest/api/v1/tool?author=${author}&language=${language} (DB filtered, public/private projection)
- * - GET /rest/api/v1/tool/{id} (requires auth if private)
- * - POST /rest/api/v1/tool (requires @Secured, validations, returns 201 Created)
- * - PUT /rest/api/v1/tool/{id} (optional, requires @Secured)
- * - DELETE /rest/api/v1/tool/{id} (optional, requires @Secured)
- * 
+ * - GET    /rest/api/v1/tool?author=&language=   (públic; privats reduïdes si anònim)
+ * - GET    /rest/api/v1/tool/{id}                (privat: cal auth)
+ * - POST   /rest/api/v1/tool                     (auth; l'autor ha de ser l'usuari autenticat)
+ * - PUT    /rest/api/v1/tool/{id}                (auth; només l'autor)
+ * - DELETE /rest/api/v1/tool/{id}                (auth; només l'autor; es desvincula dels prompts)
+ *
  * @authors Lucas Sierra, Adrian Rusu
  */
 @Stateless
@@ -59,55 +57,14 @@ public class ToolFacadeREST extends AbstractFacade<Tool> {
         return em;
     }
 
-    /**
-     * Helper to verify if the incoming request has valid Basic Auth credentials
-     */
-    private boolean isAuthenticated(HttpHeaders headers) {
-        if (headers == null) return false;
-        List<String> authHeaders = headers.getRequestHeader(HttpHeaders.AUTHORIZATION);
-        if (authHeaders == null || authHeaders.isEmpty()) return false;
-
-        String auth = authHeaders.get(0);
-        if (!auth.startsWith("Basic ")) return false;
-
-        try {
-            String encoded = auth.substring("Basic ".length()).trim();
-            String decoded = Base64.base64Decode(encoded);
-            StringTokenizer tokenizer = new StringTokenizer(decoded, ":");
-            if (!tokenizer.hasMoreTokens()) return false;
-            String username = tokenizer.nextToken();
-            if (!tokenizer.hasMoreTokens()) return false;
-            String password = tokenizer.nextToken();
-
-            TypedQuery<Customer> query = em.createNamedQuery("Customer.findByUser", Customer.class);
-            Customer c = query.setParameter("user", username).getSingleResult();
-            return c.getPass().equals(password);
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    /**
-     * Formats a Tool into a representation according to visibility:
-     * - Public or authenticated: full details.
-     * - Private & anonymous: only id, nom, autor, llenguatge.
-     */
-    private Object formatTool(Tool t, boolean authenticated) {
-        if (!t.isPrivat() || authenticated) {
-            return t;
-        }
-        Map<String, Object> reduced = new LinkedHashMap<>();
-        reduced.put("id", t.getId());
-        reduced.put("nom", t.getNom());
-        reduced.put("autor", t.getAutor());
-        reduced.put("llenguatge", t.getLlenguatge());
-        reduced.put("privat", true);
-        return reduced;
+    /** Resposta d'error amb cos JSON {"error": "..."}. */
+    private static Response error(Response.Status status, String missatge) {
+        return Response.status(status).entity(Map.of("error", missatge)).build();
     }
 
     /**
      * 1. GET /rest/api/v1/tool?author=${author}&language=${language}
-     * Lists tools filtered in Database and ordered by name.
+     * Llista eines filtrades a la base de dades i ordenades per nom.
      */
     @GET
     @Produces(MediaType.APPLICATION_JSON)
@@ -123,12 +80,10 @@ public class ToolFacadeREST extends AbstractFacade<Tool> {
             jpql.append("AND (LOWER(t.autor.user) = LOWER(:author) OR LOWER(t.autor.nom) = LOWER(:author)) ");
             params.put("author", author.trim());
         }
-
         if (language != null && !language.trim().isEmpty()) {
             jpql.append("AND LOWER(t.llenguatge) = LOWER(:language) ");
             params.put("language", language.trim());
         }
-
         jpql.append("ORDER BY t.nom ASC");
 
         TypedQuery<Tool> query = em.createQuery(jpql.toString(), Tool.class);
@@ -136,20 +91,20 @@ public class ToolFacadeREST extends AbstractFacade<Tool> {
             query.setParameter(entry.getKey(), entry.getValue());
         }
 
-        List<Tool> list = query.getResultList();
-        boolean authenticated = isAuthenticated(headers);
+        boolean authenticated = AuthUtil.authenticate(headers, em) != null;
 
-        List<Object> result = new ArrayList<>();
-        for (Tool t : list) {
-            result.add(formatTool(t, authenticated));
+        List<ToolDTO> result = new ArrayList<>();
+        for (Tool t : query.getResultList()) {
+            result.add(t.isPrivat() && !authenticated
+                    ? ToolDTO.summary(t)
+                    : ToolDTO.fromEntity(t));
         }
-
         return Response.ok(result).build();
     }
 
     /**
      * 2. GET /rest/api/v1/tool/{id}
-     * Returns tool details. If private, requires authentication.
+     * Detall de l'eina. Si és privada, cal autenticació.
      */
     @GET
     @Path("{id}")
@@ -157,147 +112,141 @@ public class ToolFacadeREST extends AbstractFacade<Tool> {
     public Response getToolById(@PathParam("id") Long id, @Context HttpHeaders headers) {
         Tool tool = super.find(id);
         if (tool == null) {
-            return Response.status(Response.Status.NOT_FOUND)
-                    .entity("{\"error\": \"Tool not found\"}")
-                    .build();
+            return error(Response.Status.NOT_FOUND, "Tool not found");
         }
-
-        if (tool.isPrivat() && !isAuthenticated(headers)) {
-            return Response.status(Response.Status.UNAUTHORIZED)
-                    .entity("{\"error\": \"Tool is private, authentication required\"}")
-                    .build();
+        if (tool.isPrivat() && AuthUtil.authenticate(headers, em) == null) {
+            return error(Response.Status.UNAUTHORIZED, "Tool is private, authentication required");
         }
-
-        return Response.ok(tool).build();
+        return Response.ok(ToolDTO.fromEntity(tool)).build();
     }
 
     /**
      * 3. POST /rest/api/v1/tool
-     * Creates a new tool. Requires authentication.
-     * Validates: non-empty name, existing code, existing author.
+     * Crea una eina. L'autor indicat ha de ser l'usuari autenticat.
      */
     @POST
     @Secured
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response createTool(Tool tool, @Context HttpHeaders headers) {
-        // Validation: name not empty
-        if (tool.getNom() == null || tool.getNom().trim().isEmpty()) {
-            return Response.status(Response.Status.BAD_REQUEST)
-                    .entity("{\"error\": \"El nom de l'eina no pot ser buit\"}")
-                    .build();
+    public Response createTool(ToolDTO dto, @Context HttpHeaders headers) {
+        Customer caller = AuthUtil.authenticate(headers, em);
+        if (caller == null) {
+            return error(Response.Status.UNAUTHORIZED, "Credencials no vàlides");
+        }
+        if (dto.nom == null || dto.nom.trim().isEmpty()) {
+            return error(Response.Status.BAD_REQUEST, "El nom de l'eina no pot ser buit");
+        }
+        if (dto.codi == null || dto.codi.trim().isEmpty()) {
+            return error(Response.Status.BAD_REQUEST, "El codi de l'eina no pot ser buit");
+        }
+        if (dto.autor == null) {
+            return error(Response.Status.BAD_REQUEST, "Cal indicar l'autor de l'eina");
         }
 
-        // Validation: code not empty
-        if (tool.getCodi() == null || tool.getCodi().trim().isEmpty()) {
-            return Response.status(Response.Status.BAD_REQUEST)
-                    .entity("{\"error\": \"El codi de l'eina no pot ser buit\"}")
-                    .build();
-        }
-
-        // Validation: author exists
-        if (tool.getAutor() == null) {
-            return Response.status(Response.Status.BAD_REQUEST)
-                    .entity("{\"error\": \"Cal indicar l'autor de l'eina\"}")
-                    .build();
-        }
-
-        Customer author = null;
-        if (tool.getAutor().getId() != null) {
-            author = em.find(Customer.class, tool.getAutor().getId());
-        } else if (tool.getAutor().getUser() != null) {
-            try {
-                author = em.createNamedQuery("Customer.findByUser", Customer.class)
-                        .setParameter("user", tool.getAutor().getUser())
-                        .getSingleResult();
-            } catch (NoResultException e) {
-                author = null;
-            }
-        }
-
+        Customer author = AuthUtil.findCustomer(em, dto.autor);
         if (author == null) {
-            return Response.status(Response.Status.BAD_REQUEST)
-                    .entity("{\"error\": \"L'autor indicat no existeix al sistema\"}")
-                    .build();
+            return error(Response.Status.BAD_REQUEST, "L'autor indicat no existeix al sistema");
         }
+        if (!AuthUtil.isOwner(caller, author)) {
+            return error(Response.Status.FORBIDDEN, "Només pots crear eines amb el teu propi usuari");
+        }
+
+        Tool tool = new Tool();
+        tool.setNom(dto.nom);
+        tool.setDescripcio(dto.descripcio);
+        tool.setCodi(dto.codi);
+        tool.setLlenguatge(dto.llenguatge == null || dto.llenguatge.trim().isEmpty() ? "Python" : dto.llenguatge);
+        tool.setVersio(dto.versio);
         tool.setAutor(author);
-
-        // Default language to Python if not provided
-        if (tool.getLlenguatge() == null || tool.getLlenguatge().trim().isEmpty()) {
-            tool.setLlenguatge("Python");
-        }
-
-        // Creation date
-        if (tool.getDataCreacio() == null) {
-            tool.setDataCreacio(LocalDate.now());
-        }
+        tool.setPrivat(Boolean.TRUE.equals(dto.privat));
+        tool.setDataCreacio(dto.dataCreacio != null ? dto.dataCreacio : LocalDate.now());
 
         super.create(tool);
         em.flush();
 
-        Map<String, Object> resp = new LinkedHashMap<>();
-        resp.put("id", tool.getId());
-        resp.put("message", "Eina creada correctament");
-
         URI location = URI.create("/tool/" + tool.getId());
-        return Response.created(location).entity(resp).build();
+        return Response.created(location)
+                .entity(Map.of("id", tool.getId(), "message", "Eina creada correctament"))
+                .build();
     }
 
     /**
-     * 4. PUT /rest/api/v1/tool/{id} (Optional)
-     * Modifies an existing tool. Requires authentication.
+     * 4. PUT /rest/api/v1/tool/{id}
+     * Modifica una eina. Només l'autor. Els camps null no es toquen
+     * (en particular, un PUT sense "privat" no la fa pública).
      */
     @PUT
     @Secured
     @Path("{id}")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response updateTool(@PathParam("id") Long id, Tool updated) {
+    public Response updateTool(@PathParam("id") Long id, ToolDTO dto, @Context HttpHeaders headers) {
+        Customer caller = AuthUtil.authenticate(headers, em);
+        if (caller == null) {
+            return error(Response.Status.UNAUTHORIZED, "Credencials no vàlides");
+        }
         Tool existing = super.find(id);
         if (existing == null) {
-            return Response.status(Response.Status.NOT_FOUND)
-                    .entity("{\"error\": \"Tool not found\"}")
-                    .build();
+            return error(Response.Status.NOT_FOUND, "Tool not found");
+        }
+        if (!AuthUtil.isOwner(caller, existing.getAutor())) {
+            return error(Response.Status.FORBIDDEN, "Només l'autor pot modificar aquesta eina");
         }
 
-        if (updated.getNom() != null && !updated.getNom().trim().isEmpty()) {
-            existing.setNom(updated.getNom());
+        if (dto.nom != null && !dto.nom.trim().isEmpty()) {
+            existing.setNom(dto.nom);
         }
-        if (updated.getDescripcio() != null) {
-            existing.setDescripcio(updated.getDescripcio());
+        if (dto.descripcio != null) {
+            existing.setDescripcio(dto.descripcio);
         }
-        if (updated.getCodi() != null && !updated.getCodi().trim().isEmpty()) {
-            existing.setCodi(updated.getCodi());
+        if (dto.codi != null && !dto.codi.trim().isEmpty()) {
+            existing.setCodi(dto.codi);
         }
-        if (updated.getLlenguatge() != null && !updated.getLlenguatge().trim().isEmpty()) {
-            existing.setLlenguatge(updated.getLlenguatge());
+        if (dto.llenguatge != null && !dto.llenguatge.trim().isEmpty()) {
+            existing.setLlenguatge(dto.llenguatge);
         }
-        if (updated.getVersio() != null) {
-            existing.setVersio(updated.getVersio());
+        if (dto.versio != null) {
+            existing.setVersio(dto.versio);
         }
-        existing.setPrivat(updated.isPrivat());
+        if (dto.privat != null) {
+            existing.setPrivat(dto.privat);
+        }
 
         super.edit(existing);
-        return Response.ok(existing).build();
+        return Response.ok(ToolDTO.fromEntity(existing)).build();
     }
 
     /**
-     * 5. DELETE /rest/api/v1/tool/{id} (Optional)
-     * Deletes a tool. Requires authentication.
+     * 5. DELETE /rest/api/v1/tool/{id}
+     * Esborra una eina. Només l'autor. Abans la treu de tots els prompts
+     * que la usen, perquè la clau forània no impedeixi el borrat (500).
      */
     @DELETE
     @Secured
     @Path("{id}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response deleteTool(@PathParam("id") Long id) {
+    public Response deleteTool(@PathParam("id") Long id, @Context HttpHeaders headers) {
+        Customer caller = AuthUtil.authenticate(headers, em);
+        if (caller == null) {
+            return error(Response.Status.UNAUTHORIZED, "Credencials no vàlides");
+        }
         Tool existing = super.find(id);
         if (existing == null) {
-            return Response.status(Response.Status.NOT_FOUND)
-                    .entity("{\"error\": \"Tool not found\"}")
-                    .build();
+            return error(Response.Status.NOT_FOUND, "Tool not found");
+        }
+        if (!AuthUtil.isOwner(caller, existing.getAutor())) {
+            return error(Response.Status.FORBIDDEN, "Només l'autor pot esborrar aquesta eina");
+        }
+
+        List<Prompt> prompts = em.createQuery(
+                "SELECT p FROM Prompt p WHERE :tool MEMBER OF p.tools", Prompt.class)
+                .setParameter("tool", existing)
+                .getResultList();
+        for (Prompt p : prompts) {
+            p.getTools().remove(existing);
         }
 
         super.remove(existing);
-        return Response.ok("{\"message\": \"Tool deleted successfully\"}").build();
+        return Response.ok(Map.of("message", "Tool deleted successfully")).build();
     }
 }

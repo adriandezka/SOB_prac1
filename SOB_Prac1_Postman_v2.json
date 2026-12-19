@@ -1,0 +1,2316 @@
+{
+  "info": {
+    "_postman_id": "sob-p1-tests-v2",
+    "name": "SOB P1 - Proves de l'API REST (v2)",
+    "description": "Proves per ordre a la P1 de Sistemes Oberts. Executa-les amb el Collection Runner en l'ordre de les carpetes. Usuaris de prova: sob/sob (obligatori per l'enunciat), lucas/lucas123 i adrian/adrian123. Les variables newToolId, linkedToolId i newPromptId es omplen automàticament.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8080/projecte/rest/api/v1",
+      "type": "string"
+    },
+    {
+      "key": "newToolId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "linkedToolId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "newPromptId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Customers",
+      "item": [
+        {
+          "name": "GET /customer (anònim) -> 200 sense contrasenyes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{base_url}}/customer",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "customer"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"És un array\", () => pm.expect(j).to.be.an(\"array\"));",
+                  "pm.test(\"Cap usuari exposa la contrasenya\", () => j.forEach(c => pm.expect(c).to.not.have.any.keys(\"pass\", \"password\")));",
+                  "pm.test(\"Hi són sob, lucas i adrian\", () => pm.expect(j.map(c => c.user)).to.include.members([\"sob\", \"lucas\", \"adrian\"]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /customer/1 (HATEOAS) -> 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{base_url}}/customer/1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "customer",
+                "1"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"Té _links amb last-prompt-added\", () => pm.expect(j._links).to.have.property(\"last-prompt-added\"));",
+                  "pm.test(\"Té _links amb last-tool-added\", () => pm.expect(j._links).to.have.property(\"last-tool-added\"));",
+                  "pm.test(\"No retorna contrasenya\", () => pm.expect(j).to.not.have.any.keys(\"pass\", \"password\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /customer/sob (cerca per usuari) -> 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{base_url}}/customer/sob",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "customer",
+                "sob"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"És l'usuari sob\", () => pm.expect(pm.response.json().user).to.eql(\"sob\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /customer/9999 (inexistent) -> 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{base_url}}/customer/9999",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "customer",
+                "9999"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /customer/1 sense auth -> 401",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{base_url}}/customer/1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "customer",
+                "1"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"nom\": \"Hacker\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /customer/1 amb lucas (no és el propi perfil) -> 403",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "lucas",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "lucas123",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/customer/1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "customer",
+                "1"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"nom\": \"Hacker\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Tools",
+      "item": [
+        {
+          "name": "GET /tool (anònim) -> 200 ordenades per nom",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{base_url}}/tool",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tool"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const noms = j.map(t => t.nom);",
+                  "pm.test(\"Ordenades per nom\", () => pm.expect(noms).to.eql([...noms].sort()));",
+                  "pm.test(\"L'eina privada (id 2) no mostra codi ni descripció\", () => {",
+                  "  const t = j.find(x => x.id === 2);",
+                  "  pm.expect(t).to.exist;",
+                  "  pm.expect(t).to.not.have.any.keys(\"codi\", \"descripcio\", \"versio\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /tool?language=python -> 200 filtre a BD",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{base_url}}/tool?language=python",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tool?language=python"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Totes són Python\", () => pm.response.json().forEach(t => pm.expect(t.llenguatge.toLowerCase()).to.eql(\"python\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /tool?author=lucas -> 200 filtre per autor",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{base_url}}/tool?author=lucas",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tool?author=lucas"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Totes són de lucas\", () => pm.response.json().forEach(t => pm.expect(t.autor.user).to.eql(\"lucas\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /tool/1 (pública) -> 200 completa",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{base_url}}/tool/1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tool",
+                "1"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Inclou el codi\", () => pm.expect(pm.response.json()).to.have.property(\"codi\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /tool/2 (privada, anònim) -> 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{base_url}}/tool/2",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tool",
+                "2"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /tool/2 (privada, amb sob) -> 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "sob",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "sob",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/tool/2",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tool",
+                "2"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /tool/9999 (inexistent) -> 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "sob",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "sob",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/tool/9999",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tool",
+                "9999"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /tool sense auth -> 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{base_url}}/tool",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tool"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"nom\": \"X\", \"codi\": \"print(1)\", \"autor\": {\"user\": \"lucas\"}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /tool amb autor sob usant lucas -> 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "lucas",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "lucas123",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/tool",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tool"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"nom\": \"Suplantació\", \"codi\": \"print(1)\", \"autor\": {\"user\": \"sob\"}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /tool amb nom buit -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "lucas",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "lucas123",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/tool",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tool"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"nom\": \"\", \"codi\": \"print(1)\", \"autor\": {\"user\": \"lucas\"}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /tool amb codi buit -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "lucas",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "lucas123",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/tool",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tool"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"nom\": \"Sense codi\", \"codi\": \"\", \"autor\": {\"user\": \"lucas\"}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /tool vàlida (privada) -> 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "lucas",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "lucas123",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/tool",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tool"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"nom\": \"Prova Postman\", \"descripcio\": \"Eina de prova\", \"llenguatge\": \"Python\", \"codi\": \"print('hola')\", \"versio\": \"1.0\", \"privat\": true, \"autor\": {\"user\": \"lucas\"}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Retorna l'id\", () => pm.expect(pm.response.json().id).to.be.a(\"number\"));",
+                  "pm.collectionVariables.set(\"newToolId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET eina privada creada (anònim) -> 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{base_url}}/tool/{{newToolId}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tool",
+                "{{newToolId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT eina sense camp privat -> manté privada",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "lucas",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "lucas123",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/tool/{{newToolId}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tool",
+                "{{newToolId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"descripcio\": \"Descripció editada\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Continua sent privada\", () => pm.expect(pm.response.json().privat).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /tool/1 de sob usant lucas -> 403",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "lucas",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "lucas123",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/tool/1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tool",
+                "1"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"nom\": \"Hackejada\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE eina pròpia (lucas) -> 200",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "lucas",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "lucas123",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/tool/{{newToolId}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tool",
+                "{{newToolId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET eina esborrada -> 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "sob",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "sob",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/tool/{{newToolId}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tool",
+                "{{newToolId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST eina pública de sob -> 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "sob",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "sob",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/tool",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tool"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"nom\": \"Eina vinculada\", \"codi\": \"print(2)\", \"llenguatge\": \"Python\", \"versio\": \"1.0\", \"privat\": false, \"autor\": {\"user\": \"sob\"}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"linkedToolId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /prompt/1/tools vincula l'eina -> 200",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "sob",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "sob",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/prompt/1/tools",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "prompt",
+                "1",
+                "tools"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "[1, {{linkedToolId}}]",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE eina vinculada a un prompt -> 200 (es desvincula, no 500)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "sob",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "sob",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/tool/{{linkedToolId}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tool",
+                "{{linkedToolId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Restaura les eines del prompt 1 -> [1]",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "sob",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "sob",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/prompt/1/tools",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "prompt",
+                "1",
+                "tools"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "[1]",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Només queda l'eina 1\", () => pm.expect(pm.response.json().map(t => t.id)).to.eql([1]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Prompts",
+      "item": [
+        {
+          "name": "GET /prompt (anònim) -> 200 ordenats per títol",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{base_url}}/prompt",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "prompt"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const titols = j.map(p => p.titol);",
+                  "pm.test(\"Ordenats per títol\", () => pm.expect(titols).to.eql([...titols].sort()));",
+                  "pm.test(\"El privat (id 2) només mostra id, títol, autor i data\", () => {",
+                  "  const p = j.find(x => x.id === 2);",
+                  "  pm.expect(p).to.exist;",
+                  "  pm.expect(p).to.not.have.any.keys(\"plantilla\", \"descripcio\", \"etiquetes\", \"tools\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /prompt?tag=ia -> 200 filtre per etiqueta",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{base_url}}/prompt?tag=ia",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "prompt?tag=ia"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Tots tenen l'etiqueta ia\", () => pm.response.json().forEach(p => pm.expect(p.etiquetes).to.include(\"ia\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /prompt?author=lucas -> 200 filtre per autor",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{base_url}}/prompt?author=lucas",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "prompt?author=lucas"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Tots són de lucas\", () => pm.response.json().forEach(p => pm.expect(p.autor.user).to.eql(\"lucas\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /prompt/1 (públic) -> 200 completa",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{base_url}}/prompt/1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "prompt",
+                "1"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Inclou la plantilla\", () => pm.expect(pm.response.json().plantilla).to.be.a(\"string\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /prompt/2 (privat, anònim) -> 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{base_url}}/prompt/2",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "prompt",
+                "2"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /prompt/2 (privat, amb lucas) -> 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "lucas",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "lucas123",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/prompt/2",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "prompt",
+                "2"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /prompt/9999 (inexistent) -> 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{base_url}}/prompt/9999",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "prompt",
+                "9999"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /prompt/1/tools -> 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{base_url}}/prompt/1/tools",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "prompt",
+                "1",
+                "tools"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"És un array no buit\", () => pm.expect(pm.response.json()).to.be.an(\"array\").that.is.not.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /prompt/9999/tools (inexistent) -> 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{base_url}}/prompt/9999/tools",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "prompt",
+                "9999",
+                "tools"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /prompt sense auth -> 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{base_url}}/prompt",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "prompt"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"titol\": \"X\", \"plantilla\": \"Y\", \"autor\": {\"user\": \"lucas\"}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /prompt amb títol buit -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "lucas",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "lucas123",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/prompt",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "prompt"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"titol\": \"\", \"plantilla\": \"Y\", \"autor\": {\"user\": \"lucas\"}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /prompt sense plantilla -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "lucas",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "lucas123",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/prompt",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "prompt"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"titol\": \"Sense plantilla\", \"plantilla\": \"\", \"autor\": {\"user\": \"lucas\"}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /prompt amb autor inexistent -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "lucas",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "lucas123",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/prompt",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "prompt"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"titol\": \"Autor fals\", \"plantilla\": \"Y\", \"autor\": {\"user\": \"nadie\"}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /prompt amb autor sob usant lucas -> 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "lucas",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "lucas123",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/prompt",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "prompt"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"titol\": \"Suplantació\", \"plantilla\": \"Y\", \"autor\": {\"user\": \"sob\"}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /prompt amb eina inexistent -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "lucas",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "lucas123",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/prompt",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "prompt"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"titol\": \"Eina fantasma\", \"plantilla\": \"Y\", \"autor\": {\"user\": \"lucas\"}, \"tools\": [{\"id\": 9999}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /prompt vàlid (privat) -> 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "lucas",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "lucas123",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/prompt",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "prompt"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"titol\": \"Prova Postman\", \"descripcio\": \"Prompt de prova\", \"plantilla\": \"Fes {x}\", \"etiquetes\": [\"prova\"], \"privat\": true, \"autor\": {\"user\": \"lucas\"}, \"tools\": [{\"id\": 1}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Retorna l'id\", () => pm.expect(pm.response.json().id).to.be.a(\"number\"));",
+                  "pm.collectionVariables.set(\"newPromptId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET prompt privat creat (anònim) -> 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{base_url}}/prompt/{{newPromptId}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "prompt",
+                "{{newPromptId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /prompt de sob usant lucas (no és l'autor) -> 403",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "sob",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "sob",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/prompt/{{newPromptId}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "prompt",
+                "{{newPromptId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"titol\": \"Hackejat\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT prompt sense camp privat -> manté privat",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "lucas",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "lucas123",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/prompt/{{newPromptId}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "prompt",
+                "{{newPromptId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"titol\": \"Prova Postman editada\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Continua privat\", () => pm.expect(pm.response.json().privat).to.eql(true));",
+                  "pm.test(\"El títol s'ha canviat\", () => pm.expect(pm.response.json().titol).to.eql(\"Prova Postman editada\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /prompt/{id}/tools amb eina inexistent -> 400",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "lucas",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "lucas123",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/prompt/{{newPromptId}}/tools",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "prompt",
+                "{{newPromptId}}",
+                "tools"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "[9999]",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /prompt/{id}/tools vàlid -> 200",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "lucas",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "lucas123",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/prompt/{{newPromptId}}/tools",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "prompt",
+                "{{newPromptId}}",
+                "tools"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "[1, 2]",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Dues eines associades\", () => pm.expect(pm.response.json()).to.have.lengthOf(2));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Autenticació",
+      "item": [
+        {
+          "name": "Contrasenya incorrecta -> 403",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "lucas",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "bad",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/customer/2",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "customer",
+                "2"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"nom\": \"X\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Usuari inexistent -> 401",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "nadie",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "x",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/customer/2",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "customer",
+                "2"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"nom\": \"X\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Codi HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

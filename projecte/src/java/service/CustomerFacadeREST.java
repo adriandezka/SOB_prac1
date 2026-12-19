@@ -1,6 +1,8 @@
 package service;
 
+import authn.AuthUtil;
 import authn.Secured;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,8 +17,11 @@ import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import model.dto.CustomerRef;
 import model.entities.Customer;
 
 /**
@@ -53,7 +58,12 @@ public class CustomerFacadeREST extends AbstractFacade<Customer> {
     public Response getAllCustomers() {
         List<Customer> customers = em.createQuery("SELECT c FROM Customer c ORDER BY c.id ASC", Customer.class)
                 .getResultList();
-        return Response.ok(customers).build();
+        // DTO sense contrasenya: no es retorna l'entitat JPA directament
+        List<CustomerRef> result = new ArrayList<>();
+        for (Customer c : customers) {
+            result.add(CustomerRef.from(c));
+        }
+        return Response.ok(result).build();
     }
 
     /**
@@ -131,7 +141,20 @@ public class CustomerFacadeREST extends AbstractFacade<Customer> {
     @Path("{id}")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response updateCustomer(@PathParam("id") Long id, Customer updated) {
+    public Response updateCustomer(@PathParam("id") Long id, Customer updated, @Context HttpHeaders headers) {
+        Customer caller = AuthUtil.authenticate(headers, em);
+        if (caller == null) {
+            return Response.status(Response.Status.UNAUTHORIZED)
+                    .entity(Map.of("error", "Credencials no vàlides"))
+                    .build();
+        }
+        // Només es pot modificar el propi perfil
+        if (!caller.getId().equals(id)) {
+            return Response.status(Response.Status.FORBIDDEN)
+                    .entity(Map.of("error", "Només pots modificar el teu propi perfil"))
+                    .build();
+        }
+
         Customer existing = em.find(Customer.class, id);
         if (existing == null) {
             return Response.status(Response.Status.NOT_FOUND)

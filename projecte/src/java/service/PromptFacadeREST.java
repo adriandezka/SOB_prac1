@@ -1,20 +1,16 @@
 package service;
 
+import authn.AuthUtil;
 import authn.Secured;
-import com.sun.xml.messaging.saaj.util.Base64;
 import java.net.URI;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.StringTokenizer;
 import jakarta.ejb.Stateless;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.NoResultException;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.TypedQuery;
 import jakarta.ws.rs.Consumes;
@@ -29,6 +25,9 @@ import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import model.dto.PromptDTO;
+import model.dto.ToolDTO;
+import model.dto.ToolRef;
 import model.entities.Customer;
 import model.entities.Prompt;
 import model.entities.Tool;
@@ -36,13 +35,13 @@ import model.entities.Tool;
 /**
  * REST Service for Prompt resource.
  * Endpoints:
- * - GET /rest/api/v1/prompt?author=${author}&tag=${tag} (DB filtered, public/private projection)
- * - GET /rest/api/v1/prompt/{id} (requires auth if private)
- * - POST /rest/api/v1/prompt (requires @Secured, validations, returns 201 Created)
- * - PUT /rest/api/v1/prompt/{id} (optional, requires @Secured)
- * - GET /rest/api/v1/prompt/{id}/tools (associated tools, 404 if none, requires auth if private)
- * - PUT /rest/api/v1/prompt/{id}/tools (requires @Secured, updates associated tools by ID list)
- * 
+ * - GET    /rest/api/v1/prompt?author=&tag=      (públic; privats reduïts si anònim)
+ * - GET    /rest/api/v1/prompt/{id}              (privat: cal auth)
+ * - POST   /rest/api/v1/prompt                   (auth; l'autor ha de ser l'usuari autenticat)
+ * - PUT    /rest/api/v1/prompt/{id}              (auth; només l'autor)
+ * - GET    /rest/api/v1/prompt/{id}/tools        (privat: cal auth)
+ * - PUT    /rest/api/v1/prompt/{id}/tools        (auth; només l'autor)
+ *
  * @authors Lucas Sierra, Adrian Rusu
  */
 @Stateless
@@ -61,55 +60,14 @@ public class PromptFacadeREST extends AbstractFacade<Prompt> {
         return em;
     }
 
-    /**
-     * Helper to verify if the incoming request has valid Basic Auth credentials
-     */
-    private boolean isAuthenticated(HttpHeaders headers) {
-        if (headers == null) return false;
-        List<String> authHeaders = headers.getRequestHeader(HttpHeaders.AUTHORIZATION);
-        if (authHeaders == null || authHeaders.isEmpty()) return false;
-
-        String auth = authHeaders.get(0);
-        if (!auth.startsWith("Basic ")) return false;
-
-        try {
-            String encoded = auth.substring("Basic ".length()).trim();
-            String decoded = Base64.base64Decode(encoded);
-            StringTokenizer tokenizer = new StringTokenizer(decoded, ":");
-            if (!tokenizer.hasMoreTokens()) return false;
-            String username = tokenizer.nextToken();
-            if (!tokenizer.hasMoreTokens()) return false;
-            String password = tokenizer.nextToken();
-
-            TypedQuery<Customer> query = em.createNamedQuery("Customer.findByUser", Customer.class);
-            Customer c = query.setParameter("user", username).getSingleResult();
-            return c.getPass().equals(password);
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    /**
-     * Formats a Prompt according to visibility:
-     * - Public or authenticated: full info.
-     * - Private & anonymous: only id, titol, autor, dataCreacio.
-     */
-    private Object formatPrompt(Prompt p, boolean authenticated) {
-        if (!p.isPrivat() || authenticated) {
-            return p;
-        }
-        Map<String, Object> reduced = new LinkedHashMap<>();
-        reduced.put("id", p.getId());
-        reduced.put("titol", p.getTitol());
-        reduced.put("autor", p.getAutor());
-        reduced.put("dataCreacio", p.getDataCreacio());
-        reduced.put("privat", true);
-        return reduced;
+    /** Resposta d'error amb cos JSON {"error": "..."}. */
+    private static Response error(Response.Status status, String missatge) {
+        return Response.status(status).entity(Map.of("error", missatge)).build();
     }
 
     /**
      * 1. GET /rest/api/v1/prompt?author=${author}&tag=${tag}
-     * Lists prompts ordered by title with database filtering.
+     * Llista prompts ordenats per títol, filtrats a la base de dades.
      */
     @GET
     @Produces(MediaType.APPLICATION_JSON)
@@ -119,18 +77,16 @@ public class PromptFacadeREST extends AbstractFacade<Prompt> {
             @Context HttpHeaders headers) {
 
         StringBuilder jpql = new StringBuilder("SELECT p FROM Prompt p WHERE 1=1 ");
-        Map<String, Object> params = new HashMap<>();
+        Map<String, Object> params = new java.util.HashMap<>();
 
         if (author != null && !author.trim().isEmpty()) {
             jpql.append("AND (LOWER(p.autor.user) = LOWER(:author) OR LOWER(p.autor.nom) = LOWER(:author)) ");
             params.put("author", author.trim());
         }
-
         if (tag != null && !tag.trim().isEmpty()) {
             jpql.append("AND :tag MEMBER OF p.etiquetes ");
             params.put("tag", tag.trim().toLowerCase());
         }
-
         jpql.append("ORDER BY p.titol ASC");
 
         TypedQuery<Prompt> query = em.createQuery(jpql.toString(), Prompt.class);
@@ -138,20 +94,20 @@ public class PromptFacadeREST extends AbstractFacade<Prompt> {
             query.setParameter(entry.getKey(), entry.getValue());
         }
 
-        List<Prompt> list = query.getResultList();
-        boolean authenticated = isAuthenticated(headers);
+        boolean authenticated = AuthUtil.authenticate(headers, em) != null;
 
-        List<Object> result = new ArrayList<>();
-        for (Prompt p : list) {
-            result.add(formatPrompt(p, authenticated));
+        List<PromptDTO> result = new ArrayList<>();
+        for (Prompt p : query.getResultList()) {
+            result.add(p.isPrivat() && !authenticated
+                    ? PromptDTO.summary(p)
+                    : PromptDTO.fromEntity(p));
         }
-
         return Response.ok(result).build();
     }
 
     /**
      * 2. GET /rest/api/v1/prompt/{id}
-     * Returns full prompt details. If private, requires authentication.
+     * Detall complet. Si és privat, cal autenticació.
      */
     @GET
     @Path("{id}")
@@ -159,147 +115,124 @@ public class PromptFacadeREST extends AbstractFacade<Prompt> {
     public Response getPromptById(@PathParam("id") Long id, @Context HttpHeaders headers) {
         Prompt prompt = super.find(id);
         if (prompt == null) {
-            return Response.status(Response.Status.NOT_FOUND)
-                    .entity("{\"error\": \"Prompt not found\"}")
-                    .build();
+            return error(Response.Status.NOT_FOUND, "Prompt not found");
         }
-
-        if (prompt.isPrivat() && !isAuthenticated(headers)) {
-            return Response.status(Response.Status.UNAUTHORIZED)
-                    .entity("{\"error\": \"Prompt is private, authentication required\"}")
-                    .build();
+        if (prompt.isPrivat() && AuthUtil.authenticate(headers, em) == null) {
+            return error(Response.Status.UNAUTHORIZED, "Prompt is private, authentication required");
         }
-
-        return Response.ok(prompt).build();
+        return Response.ok(PromptDTO.fromEntity(prompt)).build();
     }
 
     /**
      * 3. POST /rest/api/v1/prompt
-     * Creates a new prompt. Requires authentication.
-     * Validates: non-empty title, existing template, existing author, existing associated tools.
+     * Crea un prompt. L'autor indicat ha de ser l'usuari autenticat.
      */
     @POST
     @Secured
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response createPrompt(Prompt prompt, @Context HttpHeaders headers) {
-        // Validation: title not empty
-        if (prompt.getTitol() == null || prompt.getTitol().trim().isEmpty()) {
-            return Response.status(Response.Status.BAD_REQUEST)
-                    .entity("{\"error\": \"El títol del prompt no pot ser buit\"}")
-                    .build();
+    public Response createPrompt(PromptDTO dto, @Context HttpHeaders headers) {
+        Customer caller = AuthUtil.authenticate(headers, em);
+        if (caller == null) {
+            return error(Response.Status.UNAUTHORIZED, "Credencials no vàlides");
+        }
+        if (dto.titol == null || dto.titol.trim().isEmpty()) {
+            return error(Response.Status.BAD_REQUEST, "El títol del prompt no pot ser buit");
+        }
+        if (dto.plantilla == null || dto.plantilla.trim().isEmpty()) {
+            return error(Response.Status.BAD_REQUEST, "La plantilla (contingut) del prompt és obligatòria");
+        }
+        if (dto.autor == null) {
+            return error(Response.Status.BAD_REQUEST, "Cal indicar l'autor del prompt");
         }
 
-        // Validation: template exists
-        if (prompt.getPlantilla() == null || prompt.getPlantilla().trim().isEmpty()) {
-            return Response.status(Response.Status.BAD_REQUEST)
-                    .entity("{\"error\": \"La plantilla (contingut) del prompt és obligatòria\"}")
-                    .build();
-        }
-
-        // Validation: author exists
-        if (prompt.getAutor() == null) {
-            return Response.status(Response.Status.BAD_REQUEST)
-                    .entity("{\"error\": \"Cal indicar l'autor del prompt\"}")
-                    .build();
-        }
-
-        Customer author = null;
-        if (prompt.getAutor().getId() != null) {
-            author = em.find(Customer.class, prompt.getAutor().getId());
-        } else if (prompt.getAutor().getUser() != null) {
-            try {
-                author = em.createNamedQuery("Customer.findByUser", Customer.class)
-                        .setParameter("user", prompt.getAutor().getUser())
-                        .getSingleResult();
-            } catch (NoResultException e) {
-                author = null;
-            }
-        }
-
+        Customer author = AuthUtil.findCustomer(em, dto.autor);
         if (author == null) {
-            return Response.status(Response.Status.BAD_REQUEST)
-                    .entity("{\"error\": \"L'autor indicat no existeix al sistema\"}")
-                    .build();
+            return error(Response.Status.BAD_REQUEST, "L'autor indicat no existeix al sistema");
         }
-        prompt.setAutor(author);
+        if (!AuthUtil.isOwner(caller, author)) {
+            return error(Response.Status.FORBIDDEN, "Només pots crear prompts amb el teu propi usuari");
+        }
 
-        // Validation: associated tools exist
-        Set<Tool> managedTools = new HashSet<>();
-        if (prompt.getTools() != null && !prompt.getTools().isEmpty()) {
-            for (Tool t : prompt.getTools()) {
-                if (t.getId() == null) {
-                    return Response.status(Response.Status.BAD_REQUEST)
-                            .entity("{\"error\": \"L'identificador d'eina és obligatori per associar-la\"}")
-                            .build();
+        Set<Tool> tools = new HashSet<>();
+        if (dto.tools != null) {
+            for (ToolRef ref : dto.tools) {
+                if (ref == null || ref.id == null) {
+                    return error(Response.Status.BAD_REQUEST, "L'identificador d'eina és obligatori per associar-la");
                 }
-                Tool found = em.find(Tool.class, t.getId());
-                if (found == null) {
-                    return Response.status(Response.Status.BAD_REQUEST)
-                            .entity("{\"error\": \"L'eina amb ID " + t.getId() + " no existeix al sistema\"}")
-                            .build();
+                Tool t = em.find(Tool.class, ref.id);
+                if (t == null) {
+                    return error(Response.Status.BAD_REQUEST, "L'eina amb ID " + ref.id + " no existeix al sistema");
                 }
-                managedTools.add(found);
+                tools.add(t);
             }
         }
-        prompt.setTools(managedTools);
 
-        // Creation date
-        if (prompt.getDataCreacio() == null) {
-            prompt.setDataCreacio(LocalDate.now());
-        }
+        Prompt prompt = new Prompt();
+        prompt.setTitol(dto.titol);
+        prompt.setDescripcio(dto.descripcio);
+        prompt.setPlantilla(dto.plantilla);
+        prompt.setAutor(author);
+        prompt.setEtiquetes(dto.etiquetes != null ? new HashSet<>(dto.etiquetes) : new HashSet<>());
+        prompt.setPrivat(Boolean.TRUE.equals(dto.privat));
+        prompt.setDataCreacio(dto.dataCreacio != null ? dto.dataCreacio : LocalDate.now());
+        prompt.setTools(tools);
 
         super.create(prompt);
         em.flush();
 
-        Map<String, Object> resp = new LinkedHashMap<>();
-        resp.put("id", prompt.getId());
-        resp.put("message", "Prompt creat correctament");
-
         URI location = URI.create("/prompt/" + prompt.getId());
-        return Response.created(location).entity(resp).build();
+        return Response.created(location)
+                .entity(Map.of("id", prompt.getId(), "message", "Prompt creat correctament"))
+                .build();
     }
 
     /**
-     * 4. PUT /rest/api/v1/prompt/{id} (Optional)
-     * Modifies an existing prompt. Requires authentication.
+     * 4. PUT /rest/api/v1/prompt/{id}
+     * Modifica un prompt. Només l'autor. Els camps null no es toquen
+     * (en particular, un PUT sense "privat" no el fa públic).
      */
     @PUT
     @Secured
     @Path("{id}")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response updatePrompt(@PathParam("id") Long id, Prompt updated) {
+    public Response updatePrompt(@PathParam("id") Long id, PromptDTO dto, @Context HttpHeaders headers) {
+        Customer caller = AuthUtil.authenticate(headers, em);
+        if (caller == null) {
+            return error(Response.Status.UNAUTHORIZED, "Credencials no vàlides");
+        }
         Prompt existing = super.find(id);
         if (existing == null) {
-            return Response.status(Response.Status.NOT_FOUND)
-                    .entity("{\"error\": \"Prompt not found\"}")
-                    .build();
+            return error(Response.Status.NOT_FOUND, "Prompt not found");
+        }
+        if (!AuthUtil.isOwner(caller, existing.getAutor())) {
+            return error(Response.Status.FORBIDDEN, "Només l'autor pot modificar aquest prompt");
         }
 
-        if (updated.getTitol() != null && !updated.getTitol().trim().isEmpty()) {
-            existing.setTitol(updated.getTitol());
+        if (dto.titol != null && !dto.titol.trim().isEmpty()) {
+            existing.setTitol(dto.titol);
         }
-        if (updated.getDescripcio() != null) {
-            existing.setDescripcio(updated.getDescripcio());
+        if (dto.descripcio != null) {
+            existing.setDescripcio(dto.descripcio);
         }
-        if (updated.getPlantilla() != null && !updated.getPlantilla().trim().isEmpty()) {
-            existing.setPlantilla(updated.getPlantilla());
+        if (dto.plantilla != null && !dto.plantilla.trim().isEmpty()) {
+            existing.setPlantilla(dto.plantilla);
         }
-        if (updated.getEtiquetes() != null) {
-            existing.setEtiquetes(updated.getEtiquetes());
+        if (dto.etiquetes != null) {
+            existing.setEtiquetes(new HashSet<>(dto.etiquetes));
         }
-        existing.setPrivat(updated.isPrivat());
+        if (dto.privat != null) {
+            existing.setPrivat(dto.privat);
+        }
 
         super.edit(existing);
-        return Response.ok(existing).build();
+        return Response.ok(PromptDTO.fromEntity(existing)).build();
     }
 
     /**
      * 5. GET /rest/api/v1/prompt/{id}/tools
-     * Returns tools associated with the prompt.
-     * Returns 404 if prompt doesn't exist or has no tools.
-     * Requires authentication if prompt is private.
+     * Eines associades. 404 si el prompt no existeix o no té eines.
      */
     @GET
     @Path("{id}/tools")
@@ -307,43 +240,41 @@ public class PromptFacadeREST extends AbstractFacade<Prompt> {
     public Response getPromptTools(@PathParam("id") Long id, @Context HttpHeaders headers) {
         Prompt prompt = super.find(id);
         if (prompt == null) {
-            return Response.status(Response.Status.NOT_FOUND)
-                    .entity("{\"error\": \"Prompt not found\"}")
-                    .build();
+            return error(Response.Status.NOT_FOUND, "Prompt not found");
         }
-
-        if (prompt.isPrivat() && !isAuthenticated(headers)) {
-            return Response.status(Response.Status.UNAUTHORIZED)
-                    .entity("{\"error\": \"Prompt is private, authentication required\"}")
-                    .build();
+        if (prompt.isPrivat() && AuthUtil.authenticate(headers, em) == null) {
+            return error(Response.Status.UNAUTHORIZED, "Prompt is private, authentication required");
         }
-
-        Set<Tool> tools = prompt.getTools();
-        if (tools == null || tools.isEmpty()) {
-            return Response.status(Response.Status.NOT_FOUND)
-                    .entity("{\"error\": \"No hi ha eines associades a aquest prompt\"}")
-                    .build();
+        if (prompt.getTools() == null || prompt.getTools().isEmpty()) {
+            return error(Response.Status.NOT_FOUND, "No hi ha eines associades a aquest prompt");
         }
-
+        List<ToolDTO> tools = new ArrayList<>();
+        for (Tool t : prompt.getTools()) {
+            tools.add(ToolDTO.fromEntity(t));
+        }
         return Response.ok(tools).build();
     }
 
     /**
      * 6. PUT /rest/api/v1/prompt/{id}/tools
-     * Updates tools associated with the prompt. Expects list of tool IDs.
-     * Requires authentication.
+     * Substitueix les eines del prompt per la llista d'ids. Només l'autor.
      */
     @PUT
     @Secured
     @Path("{id}/tools")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response updatePromptTools(@PathParam("id") Long id, List<Long> toolIds) {
+    public Response updatePromptTools(@PathParam("id") Long id, List<Long> toolIds, @Context HttpHeaders headers) {
+        Customer caller = AuthUtil.authenticate(headers, em);
+        if (caller == null) {
+            return error(Response.Status.UNAUTHORIZED, "Credencials no vàlides");
+        }
         Prompt prompt = super.find(id);
         if (prompt == null) {
-            return Response.status(Response.Status.NOT_FOUND)
-                    .entity("{\"error\": \"Prompt not found\"}")
-                    .build();
+            return error(Response.Status.NOT_FOUND, "Prompt not found");
+        }
+        if (!AuthUtil.isOwner(caller, prompt.getAutor())) {
+            return error(Response.Status.FORBIDDEN, "Només l'autor pot modificar les eines d'aquest prompt");
         }
 
         Set<Tool> newTools = new HashSet<>();
@@ -351,17 +282,18 @@ public class PromptFacadeREST extends AbstractFacade<Prompt> {
             for (Long toolId : toolIds) {
                 Tool t = em.find(Tool.class, toolId);
                 if (t == null) {
-                    return Response.status(Response.Status.BAD_REQUEST)
-                            .entity("{\"error\": \"L'eina amb ID " + toolId + " no existeix\"}")
-                            .build();
+                    return error(Response.Status.BAD_REQUEST, "L'eina amb ID " + toolId + " no existeix");
                 }
                 newTools.add(t);
             }
         }
-
         prompt.setTools(newTools);
         super.edit(prompt);
 
-        return Response.ok(newTools).build();
+        List<ToolDTO> out = new ArrayList<>();
+        for (Tool t : newTools) {
+            out.add(ToolDTO.fromEntity(t));
+        }
+        return Response.ok(out).build();
     }
 }

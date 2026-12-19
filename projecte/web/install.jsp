@@ -58,20 +58,23 @@
 
                 // Relación ManyToMany: Prompt <-> Tool
                 "INSERT INTO " + schema + ".PROMPT_TOOL (PROMPT_ID, TOOLS_ID) VALUES (1, 1)",
-                "INSERT INTO " + schema + ".PROMPT_TOOL (PROMPT_ID, TOOLS_ID) VALUES (2, 2)",
-
-                // Compatibilidad con la plantilla original
-                "INSERT INTO " + schema + ".TOPIC VALUES (NEXT VALUE FOR TOPIC_GEN, 'Computer Science')",
-                "INSERT INTO " + schema + ".COMMENT VALUES (NEXT VALUE FOR COMMENT_GEN, 'Skeleton code', 1)",
-                "INSERT INTO " + schema + ".COMMENT VALUES (NEXT VALUE FOR COMMENT_GEN, 'for homework1', 1)",
-                "INSERT INTO " + schema + ".CREDENTIALS VALUES (NEXT VALUE FOR CREDENTIALS_GEN, 'sob', 'sob')"
+                "INSERT INTO " + schema + ".PROMPT_TOOL (PROMPT_ID, TOOLS_ID) VALUES (2, 2)"
             };
-            for (String datum : data) {
+
+            // Si ya hay clientes, la carga inicial ya se hizo: no insertar nada
+            ResultSet rs = stmt.executeQuery("SELECT COUNT(*) FROM " + schema + ".CUSTOMER");
+            rs.next();
+            int clientes = rs.getInt(1);
+            if (clientes > 0) {
+                out.println("<p>La base de datos ya tiene " + clientes + " clientes. No se carga nada.</p>");
+            }
+            for (String datum : (clientes > 0 ? new String[0] : data)) {
                 try {
                     stmt.executeUpdate(datum);
                     out.println("<pre> -> " + datum + "<pre>");
                 } catch (SQLException sqle) {
-                    out.println("<span style='color: orange;'>[Ya existe] " + datum + "</span><br/>");
+                    // Muestra el error real, no solo "ya existe"
+                    out.println("<span style='color: red;'>[Error] " + datum + " => " + sqle.getMessage() + "</span><br/>");
                 }
             }
         %>
