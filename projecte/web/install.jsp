@@ -41,24 +41,26 @@
                 "INSERT INTO " + schema + ".CUSTOMER (NOMBRE, USERNAME, PASSWORD) VALUES ('Adrian Rusu', 'adrian', 'adrian123')",
 
                 // Herramientas iniciales (Tool)
-                "INSERT INTO " + schema + ".TOOL (NOM, DESCRIPCIO, LLENGUATGE, CODI, VERSIO, DATACREACIO, PRIVAT, AUTOR_ID) VALUES ('Calculadora Python', 'Realitza calculs matemátics basiques', 'Python', 'def calcular(a, b): return a + b', '1.0', DATE('2026-11-20'), 0, 1)",
-                "INSERT INTO " + schema + ".TOOL (NOM, DESCRIPCIO, LLENGUATGE, CODI, VERSIO, DATACREACIO, PRIVAT, AUTOR_ID) VALUES ('Web Scraper', 'Eina per extreure dades web', 'Python', 'import urllib.request\ndef scrape(url): return urllib.request.urlopen(url).read()', '1.2', DATE('2026-11-21'), 1, 2)",
-                "INSERT INTO " + schema + ".TOOL (NOM, DESCRIPCIO, LLENGUATGE, CODI, VERSIO, DATACREACIO, PRIVAT, AUTOR_ID) VALUES ('Formatejador JSON', 'Formateja cadenes JSON', 'Python', 'import json\ndef format_json(d): return json.dumps(d, indent=2)', '2.0', DATE('2026-11-22'), 0, 1)",
+                // Les claus externes es resolen per nom (subconsulta), no amb IDs fixos:
+                // els IDENTITY no comencen sempre per 1 i els IDs fixos fallaven.
+                "INSERT INTO " + schema + ".TOOL (NOM, DESCRIPCIO, LLENGUATGE, CODI, VERSIO, DATACREACIO, PRIVAT, AUTOR_ID) VALUES ('Calculadora Python', 'Realitza calculs matemátics basiques', 'Python', 'def calcular(a, b): return a + b', '1.0', DATE('2026-11-20'), 0, (SELECT ID FROM " + schema + ".CUSTOMER WHERE USERNAME = 'sob'))",
+                "INSERT INTO " + schema + ".TOOL (NOM, DESCRIPCIO, LLENGUATGE, CODI, VERSIO, DATACREACIO, PRIVAT, AUTOR_ID) VALUES ('Web Scraper', 'Eina per extreure dades web', 'Python', 'import urllib.request\ndef scrape(url): return urllib.request.urlopen(url).read()', '1.2', DATE('2026-11-21'), 1, (SELECT ID FROM " + schema + ".CUSTOMER WHERE USERNAME = 'lucas'))",
+                "INSERT INTO " + schema + ".TOOL (NOM, DESCRIPCIO, LLENGUATGE, CODI, VERSIO, DATACREACIO, PRIVAT, AUTOR_ID) VALUES ('Formatejador JSON', 'Formateja cadenes JSON', 'Python', 'import json\ndef format_json(d): return json.dumps(d, indent=2)', '2.0', DATE('2026-11-22'), 0, (SELECT ID FROM " + schema + ".CUSTOMER WHERE USERNAME = 'sob'))",
 
                 // Prompts iniciales
-                "INSERT INTO " + schema + ".PROMPT (TITOL, DESCRIPCIO, PLANTILLA, DATACREACIO, PRIVAT, AUTOR_ID) VALUES ('Generador de Resums', 'Genera resums clars d un text donat', 'Resumeix el seguent text en 3 punts clau:\n{text}', DATE('2026-11-21'), 0, 1)",
-                "INSERT INTO " + schema + ".PROMPT (TITOL, DESCRIPCIO, PLANTILLA, DATACREACIO, PRIVAT, AUTOR_ID) VALUES ('Analitzador de Codi Segur', 'Prompt privat per analitzar vulnerabilitats de seguretat', 'Analitza el seguent codi cercant forats de seguretat:\n{codi}', DATE('2026-11-22'), 1, 2)",
+                "INSERT INTO " + schema + ".PROMPT (TITOL, DESCRIPCIO, PLANTILLA, DATACREACIO, PRIVAT, AUTOR_ID) VALUES ('Generador de Resums', 'Genera resums clars d un text donat', 'Resumeix el seguent text en 3 punts clau:\n{text}', DATE('2026-11-21'), 0, (SELECT ID FROM " + schema + ".CUSTOMER WHERE USERNAME = 'sob'))",
+                "INSERT INTO " + schema + ".PROMPT (TITOL, DESCRIPCIO, PLANTILLA, DATACREACIO, PRIVAT, AUTOR_ID) VALUES ('Analitzador de Codi Segur', 'Prompt privat per analitzar vulnerabilitats de seguretat', 'Analitza el seguent codi cercant forats de seguretat:\n{codi}', DATE('2026-11-22'), 1, (SELECT ID FROM " + schema + ".CUSTOMER WHERE USERNAME = 'lucas'))",
 
-                // Etiquetas de los prompts
-                "INSERT INTO " + schema + ".PROMPT_ETIQUETES (PROMPT_ID, ETIQUETA) VALUES (1, 'ia')",
-                "INSERT INTO " + schema + ".PROMPT_ETIQUETES (PROMPT_ID, ETIQUETA) VALUES (1, 'resum')",
-                "INSERT INTO " + schema + ".PROMPT_ETIQUETES (PROMPT_ID, ETIQUETA) VALUES (1, 'text')",
-                "INSERT INTO " + schema + ".PROMPT_ETIQUETES (PROMPT_ID, ETIQUETA) VALUES (2, 'seguretat')",
-                "INSERT INTO " + schema + ".PROMPT_ETIQUETES (PROMPT_ID, ETIQUETA) VALUES (2, 'python')",
+                // Etiquetes dels prompts
+                "INSERT INTO " + schema + ".PROMPT_ETIQUETES (PROMPT_ID, ETIQUETA) VALUES ((SELECT ID FROM " + schema + ".PROMPT WHERE TITOL = 'Generador de Resums'), 'ia')",
+                "INSERT INTO " + schema + ".PROMPT_ETIQUETES (PROMPT_ID, ETIQUETA) VALUES ((SELECT ID FROM " + schema + ".PROMPT WHERE TITOL = 'Generador de Resums'), 'resum')",
+                "INSERT INTO " + schema + ".PROMPT_ETIQUETES (PROMPT_ID, ETIQUETA) VALUES ((SELECT ID FROM " + schema + ".PROMPT WHERE TITOL = 'Generador de Resums'), 'text')",
+                "INSERT INTO " + schema + ".PROMPT_ETIQUETES (PROMPT_ID, ETIQUETA) VALUES ((SELECT ID FROM " + schema + ".PROMPT WHERE TITOL = 'Analitzador de Codi Segur'), 'seguretat')",
+                "INSERT INTO " + schema + ".PROMPT_ETIQUETES (PROMPT_ID, ETIQUETA) VALUES ((SELECT ID FROM " + schema + ".PROMPT WHERE TITOL = 'Analitzador de Codi Segur'), 'python')",
 
-                // Relación ManyToMany: Prompt <-> Tool
-                "INSERT INTO " + schema + ".PROMPT_TOOL (PROMPT_ID, TOOLS_ID) VALUES (1, 1)",
-                "INSERT INTO " + schema + ".PROMPT_TOOL (PROMPT_ID, TOOLS_ID) VALUES (2, 2)"
+                // Relació ManyToMany: Prompt <-> Tool
+                "INSERT INTO " + schema + ".PROMPT_TOOL (PROMPT_ID, TOOLS_ID) VALUES ((SELECT ID FROM " + schema + ".PROMPT WHERE TITOL = 'Generador de Resums'), (SELECT ID FROM " + schema + ".TOOL WHERE NOM = 'Calculadora Python'))",
+                "INSERT INTO " + schema + ".PROMPT_TOOL (PROMPT_ID, TOOLS_ID) VALUES ((SELECT ID FROM " + schema + ".PROMPT WHERE TITOL = 'Analitzador de Codi Segur'), (SELECT ID FROM " + schema + ".TOOL WHERE NOM = 'Web Scraper'))"
             };
 
             // Si ya hay clientes, la carga inicial ya se hizo: no insertar nada

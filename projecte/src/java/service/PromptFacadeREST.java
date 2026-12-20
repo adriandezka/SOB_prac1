@@ -14,6 +14,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.TypedQuery;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
@@ -228,6 +229,31 @@ public class PromptFacadeREST extends AbstractFacade<Prompt> {
 
         super.edit(existing);
         return Response.ok(PromptDTO.fromEntity(existing)).build();
+    }
+
+    /**
+     * DELETE /rest/api/v1/prompt/{id}
+     * Esborra un prompt. Només l'autor. Les etiquetes i les relacions amb eines
+     * (taula PROMPT_TOOL) s'esborren amb el prompt; les eines no s'esborren.
+     */
+    @DELETE
+    @Secured
+    @Path("{id}")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response deletePrompt(@PathParam("id") Long id, @Context HttpHeaders headers) {
+        Customer caller = AuthUtil.authenticate(headers, em);
+        if (caller == null) {
+            return error(Response.Status.UNAUTHORIZED, "Credencials no vàlides");
+        }
+        Prompt existing = super.find(id);
+        if (existing == null) {
+            return error(Response.Status.NOT_FOUND, "Prompt not found");
+        }
+        if (!AuthUtil.isOwner(caller, existing.getAutor())) {
+            return error(Response.Status.FORBIDDEN, "Només l'autor pot esborrar aquest prompt");
+        }
+        super.remove(existing);
+        return Response.noContent().build();
     }
 
     /**

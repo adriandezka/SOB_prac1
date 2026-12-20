@@ -13,6 +13,7 @@ import jakarta.persistence.NoResultException;
 import jakarta.persistence.PersistenceContext;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
@@ -21,7 +22,10 @@ import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.net.URI;
+import model.dto.CustomerCreateDTO;
 import model.dto.CustomerRef;
+import model.dto.CustomerUpdateDTO;
 import model.entities.Customer;
 
 /**
@@ -133,6 +137,65 @@ public class CustomerFacadeREST extends AbstractFacade<Customer> {
     }
 
     /**
+     * POST /rest/api/v1/customer (registre públic, sense autenticació)
+     * 201 si es crea; 400 si falta un camp; 409 si el nom d'usuari ja existeix.
+     */
+    @POST
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response registerCustomer(CustomerCreateDTO dto) {
+        if (dto == null || isBlank(dto.nom) || isBlank(dto.user) || isBlank(dto.pass)) {
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity(Map.of("error", "Cal indicar nom, usuari i contrasenya"))
+                    .build();
+        }
+        String user = dto.user.trim();
+        boolean exists = !em.createNamedQuery("Customer.findByUser", Customer.class)
+                .setParameter("user", user)
+                .getResultList().isEmpty();
+        if (exists) {
+            return Response.status(Response.Status.CONFLICT)
+                    .entity(Map.of("error", "Aquest nom d'usuari ja existeix"))
+                    .build();
+        }
+
+        Customer c = new Customer();
+        c.setNom(dto.nom.trim());
+        c.setUser(user);
+        c.setPass(dto.pass);
+        super.create(c);
+        em.flush();
+
+        URI location = URI.create("/customer/" + c.getId());
+        return Response.created(location)
+                .entity(Map.of("id", c.getId(), "message", "Client creat correctament"))
+                .build();
+    }
+
+    private static boolean isBlank(String s) {
+        return s == null || s.trim().isEmpty();
+    }
+
+    /**
+     * GET /rest/api/v1/customer/login
+     * Comprova les credencials HTTP Basic (@Secured) i retorna el perfil de l'usuari autenticat.
+     * Serveix perquè la P2 validi el login: si el filtre accepta la petició, la contrasenya és correcta.
+     */
+    @GET
+    @Secured
+    @Path("login")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response login(@Context HttpHeaders headers) {
+        Customer caller = AuthUtil.authenticate(headers, em);
+        if (caller == null) {
+            return Response.status(Response.Status.UNAUTHORIZED)
+                    .entity(Map.of("error", "Credencials no vàlides"))
+                    .build();
+        }
+        return Response.ok(CustomerRef.from(caller)).build();
+    }
+
+    /**
      * 3. PUT /rest/api/v1/customer/{id} (Optional)
      * Modifies customer details. Requires authentication.
      */
@@ -141,7 +204,7 @@ public class CustomerFacadeREST extends AbstractFacade<Customer> {
     @Path("{id}")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response updateCustomer(@PathParam("id") Long id, Customer updated, @Context HttpHeaders headers) {
+    public Response updateCustomer(@PathParam("id") Long id, CustomerUpdateDTO updated, @Context HttpHeaders headers) {
         Customer caller = AuthUtil.authenticate(headers, em);
         if (caller == null) {
             return Response.status(Response.Status.UNAUTHORIZED)
@@ -162,17 +225,39 @@ public class CustomerFacadeREST extends AbstractFacade<Customer> {
                     .build();
         }
 
-        if (updated.getNom() != null && !updated.getNom().trim().isEmpty()) {
-            existing.setNom(updated.getNom());
+        if (updated == null) {
+            updated = new CustomerUpdateDTO();
         }
-        if (updated.getUser() != null && !updated.getUser().trim().isEmpty()) {
-            existing.setUser(updated.getUser());
+
+        // Canvi de nom d'usuari: no pot coincidir amb un altre client
+        if (updated.user != null && !updated.user.trim().isEmpty() && !updated.user.equals(existing.getUser())) {
+            List<Customer> sameUser = em.createNamedQuery("Customer.findByUser", Customer.class)
+                    .setParameter("user", updated.user)
+                    .getResultList();
+            if (!sameUser.isEmpty()) {
+                return Response.status(Response.Status.BAD_REQUEST)
+                        .entity(Map.of("error", "Aquest nom d'usuari ja existeix"))
+                        .build();
+            }
         }
-        if (updated.getPass() != null && !updated.getPass().trim().isEmpty()) {
-            existing.setPass(updated.getPass());
+
+        // Canvi de contrasenya: cal confirmar la contrasenya actual
+        if (updated.pass != null && !updated.pass.trim().isEmpty()) {
+            if (updated.passActual == null || !updated.passActual.equals(existing.getPass())) {
+                return Response.status(Response.Status.FORBIDDEN)
+                        .entity(Map.of("error", "Cal la contrasenya actual (passActual) per canviar-la"))
+                        .build();
+            }
+            existing.setPass(updated.pass);
+        }
+        if (updated.nom != null && !updated.nom.trim().isEmpty()) {
+            existing.setNom(updated.nom);
+        }
+        if (updated.user != null && !updated.user.trim().isEmpty()) {
+            existing.setUser(updated.user);
         }
 
         super.edit(existing);
-        return Response.ok(existing).build();
+        return Response.ok(CustomerRef.from(existing)).build();
     }
 }

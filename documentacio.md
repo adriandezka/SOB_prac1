@@ -156,7 +156,9 @@ El script comprova primer si `CUSTOMER` té files. Si en té, no insereix res i 
 * `PUT /rest/api/v1/customer/{id}` (modificació del perfil propi).
 * Codis HTTP: `201 Created` amb `id` i `Location`, `400 Bad Request` amb missatge JSON, `401`, `403` i `404`.
 
-**Limitació coneguda:** `PUT /customer/{id}` no pot canviar la contrasenya perquè `pass` és `@JsonbTransient` (no s'accepta ni s'envia). Podria resoldre's amb un DTO d'entrada específic per a la contrasenya.
+**Canvi de contrasenya:** `PUT /customer/{id}` rep un `CustomerUpdateDTO` (no l'entitat `Customer`), perquè `Customer.pass` és `@JsonbTransient` i no es llegeix del JSON. Per canviar la contrasenya cal enviar `pass` (nova) i `passActual` (l'actual); si `passActual` no coincideix, `403 Forbidden`. El nom d'usuari no es pot repetir (`400 Bad Request`). La resposta retorna un `CustomerRef`, sense contrasenya.
+
+**Limitació coneguda:** les contrasenyes es guarden en text pla. Un sistema real hauria de guardar-ne un hash.
 
 ---
 
@@ -164,22 +166,22 @@ El script comprova primer si `CUSTOMER` té files. Si en té, no insereix res i 
 
 ### 4.1. Col·lecció de Postman
 
-El fitxer `SOB_Prac1_Postman_v2.json` conté **50 peticions** organitzades en quatre carpetes, que s'han d'executar en ordre:
+El fitxer `SOB_Prac1_Postman_v2.json` conté **58 peticions** organitzades en quatre carpetes, que s'han d'executar en ordre:
 
 | Carpeta | Peticions | Què verifica |
 | :--- | :---: | :--- |
 | 1. Customers | 6 | Llistat sense contrasenyes, HATEOAS, cerca per usuari, 404, 401 sense auth i 403 per modificar un altre perfil. |
 | 2. Tools | 21 | Ordenació, filtres `language` i `author`, projecció d'eines privades, 401, 403 per autoria, 400 per validació, 201, PUT sense `privat` que manté la privacitat, DELETE propi, DELETE d'eina vinculada a un prompt sense error 500. |
 | 3. Prompts | 21 | Ordenació, filtres `tag` i `author`, projecció de prompts privats, 401 i 404, validacions de `POST` (títol, plantilla, autor, eines), 403 per autoria, PUT sense `privat` i PUT de les eines. |
-| 4. Autenticació | 2 | Contrasenya incorrecta (403) i usuari inexistent (401). |
+| 4. Autenticació | 10 | Contrasenya incorrecta (403) i usuari inexistent (401). Canvi de contrasenya: sense `passActual` o amb `passActual` incorrecta (403), canvi correcte (200, sense contrasenya a la resposta), contrasenya antiga rebutjada (403), nova acceptada (200), nom d'usuari duplicat (400) i restauració de la contrasenya original. |
 
 Les variables `newToolId`, `linkedToolId` i `newPromptId` es completen durant l'execució. Els usuaris de prova són `sob/sob` (obligatori), `lucas/lucas123` i `adrian/adrian123`.
 
 ### 4.2. Resultat de l'execució
 
-S'ha executat un script que reprodueix les 50 peticions contra el servidor local (GlassFish 6.2.1, base de dades `sob_grup_06` carregada des de `install.jsp`):
+S'ha executat un script que reprodueix les 58 peticions contra el servidor local (GlassFish 6.2.1, base de dades `sob_grup_06` carregada des de `install.jsp`):
 
-* **50 de 50** peticions retornen el codi HTTP esperat.
+* **58 de 58** peticions retornen el codi HTTP esperat.
 * La col·lecció s'ha executat amb Postman (*Collection Runner*) i **no ha donat cap error** a les aserts `pm.test`.
 
 Aquesta execució ha deixat un prompt de prova (`Prova Postman editada`, de `lucas`) perquè l'API no ofereix `DELETE` per a prompts.
